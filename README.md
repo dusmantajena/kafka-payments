@@ -1,8 +1,8 @@
-# Real-time Payments - Kafka Microservices
+# Payments - Kafka Microservices
 
 Java 25 · Spring Boot 4.1 · Apache Kafka 4 (KRaft, 3 brokers) · PostgreSQL · SSE
 
-A banking-style payment flow: payments are accepted over REST, published to Kafka, and pushed to a live dashboard in real time.
+A banking-style payment flow: payments are accepted over REST, published to Kafka, and pushed to a live dashboard.
 
 ## Architecture
 
