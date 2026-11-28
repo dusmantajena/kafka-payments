@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Live Payments - Kafka</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:16px 24px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #334155; }
+  h1 { font-size:18px; margin:0; }
+  .status { font-size:13px; color:var(--muted); }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--bad); margin-right:6px; }
+  .dot.on { background:var(--ok); }
+  main { display:grid; grid-template-columns:320px 1fr; gap:20px; padding:20px 24px; }
+  .card { background:var(--card); border-radius:10px; padding:16px; }
+  label { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
+  input, select { width:100%; padding:8px; border-radius:6px; border:1px solid #334155; background:#0f172a; color:var(--text); }
+  button { margin-top:12px; width:100%; padding:9px; border:0; border-radius:6px; background:var(--accent); color:#0f172a; font-weight:600; cursor:pointer; }
+  button.secondary { background:#334155; color:var(--text); }
+  #result { margin-top:10px; font-size:12px; color:var(--muted); word-break:break-all; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid #334155; }
+  th { color:var(--muted); font-weight:500; }
+  tr.new { animation:flash 1.2s ease-out; }
+  @keyframes flash { from { background:#0c4a6e; } to { background:transparent; } }
+  .badge { padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; }
+  .INITIATED { background:#1e3a8a; color:#bfdbfe; }
+  .APPROVED { background:#14532d; color:#bbf7d0; }
+  .FLAGGED { background:#7f1d1d; color:#fecaca; }
+  .p0 { color:#38bdf8; } .p1 { color:#a78bfa; } .p2 { color:#f472b6; }
+  .mono { font-family:ui-monospace,Menlo,monospace; font-size:12px; }
+  .stats { display:flex; gap:16px; margin-bottom:12px; font-size:13px; color:var(--muted); }
+  .stats b { color:var(--text); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Real-time Payments &middot; Kafka</h1>
+  <div class="status"><span id="dot" class="dot"></span><span id="conn">Disconnected</span></div>
+</header>
+
+<main>
+  <section class="card">
+    <h3 style="margin-top:0">New payment</h3>
+    <label>Account</label>
+    <select id="account">
+      <option>ACC-1001</option><option>ACC-1002</option><option>ACC-1003</option>
+    </select>
+    <label>Amount (GBP)</label>
+    <input id="amount" type="number" step="0.01" value="25.00">
+    <label>Merchant</label>
+    <input id="merchant" value="Tesco London">
+    <button onclick="pay()">Pay</button>
+    <button class="secondary" onclick="burst()">Burst: 4 payments in 2s (fraud test, Phase 2)</button>
+    <div id="result"></div>
+  </section>
+
+  <section class="card">
+    <div class="stats">
+      <span>Events: <b id="count">0</b></span>
+      <span>Partition 0: <b id="c0">0</b></span>
+      <span>Partition 1: <b id="c1">0</b></span>
+      <span>Partition 2: <b id="c2">0</b></span>
+    </div>
+    <table>
+      <thead><tr>
+        <th>Received</th><th>Account</th><th>Amount</th><th>Merchant</th><th>Status</th>
+        <th>Topic-Partition@Offset</th><th>Correlation ID</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+  const PAYMENT_API = 'http://localhost:8081/payments';
+  const counts = { total:0, 0:0, 1:0, 2:0 };
+
+  function connect() {
+    const es = new EventSource('/notifications/stream');
+    es.addEventListener('connected', () => setConn(true));
+    es.addEventListener('payment', e => addRow(JSON.parse(e.data)));
+    es.onerror = () => setConn(false); // EventSource reconnects automatically
+  }
+
+  function setConn(on) {
+    document.getElementById('dot').classList.toggle('on', on);
+    document.getElementById('conn').textContent = on ? 'Live (SSE connected)' : 'Reconnecting...';
+  }
+
+  function addRow(n) {
+    counts.total++; counts[n.partition] = (counts[n.partition] || 0) + 1;
+    document.getElementById('count').textContent = counts.total;
+    [0,1,2].forEach(p => document.getElementById('c' + p).textContent = counts[p] || 0);
+
+    const tr = document.createElement('tr');
+    tr.className = 'new';
+    tr.innerHTML = `
+      <td>${new Date(n.receivedAt).toLocaleTimeString()}</td>
+      <td>${esc(n.accountId)}</td>
+      <td>${Number(n.amount).toFixed(2)} ${esc(n.currency)}</td>
+      <td>${esc(n.merchant)}</td>
+      <td><span class="badge ${esc(n.status)}">${esc(n.status)}</span></td>
+      <td class="mono p${n.partition}">${esc(n.topic)}-${n.partition}@${n.offset}</td>
+      <td class="mono">${esc((n.correlationId || '').substring(0, 8))}</td>`;
+    const body = document.getElementById('rows');
+    body.prepend(tr);
+    while (body.children.length > 50) body.lastChild.remove();
+  }
+
+  async function pay(overrides = {}) {
+    const body = {
+      accountId: overrides.accountId || document.getElementById('account').value,
+      amount: overrides.amount || document.getElementById('amount').value,
+      currency: 'GBP',
+      merchant: overrides.merchant || document.getElementById('merchant').value
+    };
+    const res = await fetch(PAYMENT_API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const json = await res.json();
+    document.getElementById('result').textContent =
+      res.ok ? `202 Accepted - ${json.paymentId}` : `${res.status} ${json.title}: ${json.detail}`;
+  }
+
+  async function burst() {
+    for (let i = 1; i <= 4; i++) {
+      await pay({ amount: (10 * i).toFixed(2), merchant: 'Burst Merchant #' + i });
+      await new Promise(r => setTimeout(r, 500));
+    }
+  }
+
+  function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  connect();
+</script>
+</body>
+</html>

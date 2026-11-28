@@ -1,0 +1,236 @@
+{
+  "info": {
+    "name": "Kafka Payments - Phase 1",
+    "description": "Real-time payments (Java 25, Spring Boot 4, Kafka).\n\nStart infra (docker compose up -d), then payment-service (:8081) and notification-service (:8083).\nOpen http://localhost:8083 to watch events arrive live while you run these requests.\nRun the folders in order with the Collection Runner for a full demo.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "paymentBaseUrl", "value": "http://localhost:8081" },
+    { "key": "notificationBaseUrl", "value": "http://localhost:8083" },
+    { "key": "paymentId", "value": "" },
+    { "key": "correlationId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Happy path",
+      "item": [
+        {
+          "name": "Create payment - ACC-1001",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('correlationId', 'pm-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 Accepted', () => pm.response.to.have.status(202));",
+                  "const body = pm.response.json();",
+                  "pm.test('status is INITIATED', () => pm.expect(body.status).to.eql('INITIATED'));",
+                  "pm.test('correlation id echoed', () => {",
+                  "  pm.expect(pm.response.headers.get('X-Correlation-Id')).to.eql(pm.collectionVariables.get('correlationId'));",
+                  "  pm.expect(body.correlationId).to.eql(pm.collectionVariables.get('correlationId'));",
+                  "});",
+                  "pm.test('Location header present', () => pm.response.to.have.header('Location'));",
+                  "pm.collectionVariables.set('paymentId', body.paymentId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Correlation-Id", "value": "{{correlationId}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"ACC-1001\",\n  \"amount\": 49.99,\n  \"currency\": \"GBP\",\n  \"merchant\": \"Amazon UK\"\n}"
+            },
+            "url": "{{paymentBaseUrl}}/payments",
+            "description": "Saves the payment, reserves funds, and publishes PAYMENT_INITIATED to payment.initiated (key = accountId) after the DB commit. Watch it appear on the live page."
+          }
+        },
+        {
+          "name": "Get payment by id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('same payment returned', () => pm.expect(pm.response.json().paymentId).to.eql(pm.collectionVariables.get('paymentId')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{paymentBaseUrl}}/payments/{{paymentId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Ordering by key (same partition)",
+      "description": "Run these three in order. In Kafka UI (or on the live page) all ACC-1002 events land on the SAME partition with increasing offsets - per-key ordering.",
+      "item": [
+        {
+          "name": "ACC-1002 - payment 1",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('202', () => pm.response.to.have.status(202));"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"accountId\": \"ACC-1002\",\n  \"amount\": 1.00,\n  \"currency\": \"GBP\",\n  \"merchant\": \"Pret #1\"\n}" },
+            "url": "{{paymentBaseUrl}}/payments"
+          }
+        },
+        {
+          "name": "ACC-1002 - payment 2",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('202', () => pm.response.to.have.status(202));"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"accountId\": \"ACC-1002\",\n  \"amount\": 2.00,\n  \"currency\": \"GBP\",\n  \"merchant\": \"Pret #2\"\n}" },
+            "url": "{{paymentBaseUrl}}/payments"
+          }
+        },
+        {
+          "name": "ACC-1002 - payment 3",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('202', () => pm.response.to.have.status(202));"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"accountId\": \"ACC-1002\",\n  \"amount\": 3.00,\n  \"currency\": \"GBP\",\n  \"merchant\": \"Pret #3\"\n}" },
+            "url": "{{paymentBaseUrl}}/payments"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Error handling (ProblemDetail)",
+      "description": "None of these publish to Kafka - validation and business rules reject them before the transaction commits.",
+      "item": [
+        {
+          "name": "Validation error - 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+                  "const b = pm.response.json();",
+                  "pm.test('ProblemDetail with field errors', () => {",
+                  "  pm.expect(b.title).to.eql('Validation Failed');",
+                  "  pm.expect(b.errors).to.have.property('accountId');",
+                  "  pm.expect(b.errors).to.have.property('amount');",
+                  "});",
+                  "pm.test('correlationId present', () => pm.expect(b.correlationId).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"accountId\": \"BAD\",\n  \"amount\": -1,\n  \"currency\": \"gbp\",\n  \"merchant\": \"\"\n}" },
+            "url": "{{paymentBaseUrl}}/payments"
+          }
+        },
+        {
+          "name": "Insufficient funds - 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422', () => pm.response.to.have.status(422));",
+                  "pm.test('title', () => pm.expect(pm.response.json().title).to.eql('Insufficient Funds'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"accountId\": \"ACC-1003\",\n  \"amount\": 999.00,\n  \"currency\": \"GBP\",\n  \"merchant\": \"Apple Store\"\n}" },
+            "url": "{{paymentBaseUrl}}/payments",
+            "description": "ACC-1003 is seeded with 300.00 GBP."
+          }
+        },
+        {
+          "name": "Currency mismatch - 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422', () => pm.response.to.have.status(422));",
+                  "pm.test('title', () => pm.expect(pm.response.json().title).to.eql('Currency Mismatch'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"accountId\": \"ACC-1001\",\n  \"amount\": 10.00,\n  \"currency\": \"EUR\",\n  \"merchant\": \"Paris Cafe\"\n}" },
+            "url": "{{paymentBaseUrl}}/payments"
+          }
+        },
+        {
+          "name": "Unknown account - 404",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('404', () => pm.response.to.have.status(404));"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"accountId\": \"ACC-9999\",\n  \"amount\": 10.00,\n  \"currency\": \"GBP\",\n  \"merchant\": \"Nowhere Ltd\"\n}" },
+            "url": "{{paymentBaseUrl}}/payments"
+          }
+        },
+        {
+          "name": "Unknown payment - 404",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('404', () => pm.response.to.have.status(404));"] } }],
+          "request": {
+            "method": "GET",
+            "url": "{{paymentBaseUrl}}/payments/00000000-0000-0000-0000-000000000000"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Operations",
+      "item": [
+        {
+          "name": "payment-service health (DB + Kafka)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('UP', () => pm.expect(pm.response.json().status).to.eql('UP'));"] } }],
+          "request": { "method": "GET", "url": "{{paymentBaseUrl}}/actuator/health" }
+        },
+        {
+          "name": "notification-service health",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('UP', () => pm.expect(pm.response.json().status).to.eql('UP'));"] } }],
+          "request": { "method": "GET", "url": "{{notificationBaseUrl}}/actuator/health" }
+        },
+        {
+          "name": "Connected live-feed clients (SSE)",
+          "request": {
+            "method": "GET",
+            "url": "{{notificationBaseUrl}}/notifications/clients",
+            "description": "Number of browsers connected to /notifications/stream. The SSE stream itself is best viewed in the browser at http://localhost:8083 (Postman holds the connection open)."
+          }
+        }
+      ]
+    }
+  ]
+}
