@@ -13,4 +13,4 @@ RUN groupadd --system app && useradd --system --gid app app
 COPY --from=build /app/target/payment-service-*.jar app.jar
 USER app
 EXPOSE 8081
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "--enable-native-access=ALL-UNNAMED", "-jar", "app.jar"]

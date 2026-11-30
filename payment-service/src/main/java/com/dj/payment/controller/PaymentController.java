@@ -27,10 +27,6 @@ public class PaymentController {
         this.paymentService = paymentService;
     }
 
-    /**
-     * Returns 202 Accepted: the payment is recorded and the event is on its way,
-     * but downstream processing (fraud, notification) is asynchronous.
-     */
     @PostMapping
     public ResponseEntity<PaymentResponse> create(@Valid @RequestBody PaymentRequest request) {
         PaymentResponse response = paymentService.initiate(request, MDC.get(CorrelationIdFilter.MDC_KEY));

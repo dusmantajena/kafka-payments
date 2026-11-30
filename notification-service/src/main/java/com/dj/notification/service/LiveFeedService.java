@@ -11,10 +11,6 @@ import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/**
- * Keeps the open browser connections (SSE) and pushes every consumed event to all of them.
- * Best-effort by design: a dead browser tab must never block or fail Kafka consumption.
- */
 @Service
 public class LiveFeedService {
 
@@ -23,7 +19,7 @@ public class LiveFeedService {
     private final List<SseEmitter> emitters = new CopyOnWriteArrayList<>();
 
     public SseEmitter subscribe() {
-        SseEmitter emitter = new SseEmitter(0L); // no server-side timeout
+        SseEmitter emitter = new SseEmitter(0L);
         emitters.add(emitter);
         emitter.onCompletion(() -> emitters.remove(emitter));
         emitter.onTimeout(() -> emitters.remove(emitter));
@@ -42,7 +38,6 @@ public class LiveFeedService {
         }
     }
 
-    /** Keeps idle connections alive through proxies/load balancers. */
     @Scheduled(fixedRate = 15_000)
     public void heartbeat() {
         for (SseEmitter emitter : emitters) {

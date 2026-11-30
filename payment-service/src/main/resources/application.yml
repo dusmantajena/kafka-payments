@@ -26,20 +26,16 @@ spring:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092,localhost:9094,localhost:9096}
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      # Spring Kafka 4 / Jackson 3 serializer (replaces the old JsonSerializer)
       value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
-      # Durability: wait for all in-sync replicas (min.insync.replicas=2 on the broker)
       acks: all
-      # Throughput: small linger lets the producer batch; lz4 is cheap on CPU
       batch-size: 32768
       compression-type: lz4
       properties:
-        enable.idempotence: true                    # no duplicates on producer retries
-        max.in.flight.requests.per.connection: 5    # max allowed while keeping ordering with idempotence
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
         linger.ms: 10
         delivery.timeout.ms: 120000
         request.timeout.ms: 30000
-        # Contract is the JSON shape, not the Java class - consumers map to their own record
         spring.json.add.type.headers: false
 
 app:

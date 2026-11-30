@@ -52,20 +52,22 @@
     <label>Merchant</label>
     <input id="merchant" value="Tesco London">
     <button onclick="pay()">Pay</button>
-    <button class="secondary" onclick="burst()">Burst: 4 payments in 2s (fraud test, Phase 2)</button>
+    <button class="secondary" onclick="burst()">Burst: 4 payments in 2s (velocity fraud test)</button>
     <div id="result"></div>
   </section>
 
   <section class="card">
     <div class="stats">
       <span>Events: <b id="count">0</b></span>
+      <span>Approved: <b id="approved">0</b></span>
+      <span>Flagged: <b id="flagged">0</b></span>
       <span>Partition 0: <b id="c0">0</b></span>
       <span>Partition 1: <b id="c1">0</b></span>
       <span>Partition 2: <b id="c2">0</b></span>
     </div>
     <table>
       <thead><tr>
-        <th>Received</th><th>Account</th><th>Amount</th><th>Merchant</th><th>Status</th>
+        <th>Received</th><th>Account</th><th>Amount</th><th>Merchant</th><th>Status</th><th>Reason</th>
         <th>Topic-Partition@Offset</th><th>Correlation ID</th>
       </tr></thead>
       <tbody id="rows"></tbody>
@@ -75,7 +77,7 @@
 
 <script>
   const PAYMENT_API = 'http://localhost:8081/payments';
-  const counts = { total:0, 0:0, 1:0, 2:0 };
+  const counts = { total:0, 0:0, 1:0, 2:0, APPROVED:0, FLAGGED:0 };
 
   function connect() {
     const es = new EventSource('/notifications/stream');
@@ -91,7 +93,10 @@
 
   function addRow(n) {
     counts.total++; counts[n.partition] = (counts[n.partition] || 0) + 1;
+    counts[n.status] = (counts[n.status] || 0) + 1;
     document.getElementById('count').textContent = counts.total;
+    document.getElementById('approved').textContent = counts.APPROVED;
+    document.getElementById('flagged').textContent = counts.FLAGGED;
     [0,1,2].forEach(p => document.getElementById('c' + p).textContent = counts[p] || 0);
 
     const tr = document.createElement('tr');
@@ -102,6 +107,7 @@
       <td>${Number(n.amount).toFixed(2)} ${esc(n.currency)}</td>
       <td>${esc(n.merchant)}</td>
       <td><span class="badge ${esc(n.status)}">${esc(n.status)}</span></td>
+      <td>${n.fraudReason ? esc(n.fraudReason) + ' (' + n.velocityCount + ' in 60s)' : '-'}</td>
       <td class="mono p${n.partition}">${esc(n.topic)}-${n.partition}@${n.offset}</td>
       <td class="mono">${esc((n.correlationId || '').substring(0, 8))}</td>`;
     const body = document.getElementById('rows');

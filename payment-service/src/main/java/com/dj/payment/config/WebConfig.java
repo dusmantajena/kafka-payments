@@ -4,9 +4,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-/**
- * Allows the live dashboard (served by notification-service on :8083) to submit payments.
- */
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
 

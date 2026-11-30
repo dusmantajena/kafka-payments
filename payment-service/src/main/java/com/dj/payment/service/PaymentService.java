@@ -49,7 +49,6 @@ public class PaymentService {
             throw new InsufficientFundsException(account.getAccountId(), request.amount());
         }
 
-        // Reserve funds now; Phase 2 fraud decision will confirm (APPROVED) or hold (FLAGGED)
         account.debit(request.amount());
 
         Payment payment = paymentRepository.save(new Payment(
@@ -58,7 +57,6 @@ public class PaymentService {
         log.debug("Payment {} saved for {} amount {} {}", payment.getPaymentId(),
                 payment.getAccountId(), payment.getAmount(), payment.getCurrency());
 
-        // Delivered to the Kafka producer only after this transaction commits
         eventPublisher.publishEvent(new PaymentInitiatedApplicationEvent(PaymentEvent.initiated(payment), correlationId));
 
         return PaymentResponse.from(payment);

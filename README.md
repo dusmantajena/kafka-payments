@@ -1,22 +1,23 @@
 # Payments - Kafka Microservices
 
-Java 25 · Spring Boot 4.1 · Apache Kafka 4 (KRaft, 3 brokers) · PostgreSQL · SSE
+Java 25 · Spring Boot 4.1 · Apache Kafka 4 (KRaft, 3 brokers) · Kafka Streams · PostgreSQL · SSE
 
-A banking-style payment flow: payments are accepted over REST, published to Kafka, and pushed to a live dashboard.
+A banking-style payment flow: payments are accepted over REST, checked for fraud by a Kafka Streams app, and pushed to a live dashboard as APPROVED or FLAGGED.
 
 ## Architecture
 
 ```
-            REST                        Kafka                                 SSE
-client ───────────► payment-service ──► payment.initiated ──► notification-service ──► Live dashboard
-                    (PostgreSQL)        (3 partitions × 3 replicas)
+            REST                       Kafka                         Kafka Streams                  Kafka                              SSE
+client ─────────► payment-service ──► payment.initiated ──► fraud-service ──► payment.approved ──► notification-service ──► Live dashboard
+                  (PostgreSQL)                              (60s window,       payment.flagged
+                                                             state store)
 ```
 
 ## What's implemented
 
 **Cluster**
 - 3-node KRaft cluster (no ZooKeeper), `replication.factor=3`, `min.insync.replicas=2`
-- Broker auto topic creation disabled; topics declared in code with `TopicBuilder`
+- Broker auto topic creation disabled; each service creates the topics it owns with `TopicBuilder`
 - Kafka UI at http://localhost:8080
 
 **payment-service (:8081) - producer**
@@ -28,14 +29,24 @@ client ───────────► payment-service ──► payment.in
 - Async send with callback logging partition and offset
 - Publishes only after the DB commit (`@TransactionalEventListener(AFTER_COMMIT)`)
 - Correlation ID filter (MDC and `X-Correlation-Id` response header) carried into Kafka headers
-- Virtual threads enabled
-- Externalised config (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `KAFKA_BOOTSTRAP_SERVERS`) with local defaults
+
+**fraud-service (:8082) - Kafka Streams**
+- Reads `payment.initiated`, writes `payment.approved` or `payment.flagged`
+- Velocity rule: more than 3 payments per account in a 60-second tumbling window → FLAGGED (`VELOCITY`)
+- High-value rule: a single payment of 1000.00 or more → FLAGGED (`HIGH_VALUE`)
+- Windowed aggregation into a RocksDB state store (`payment-velocity-store`), backed by a changelog topic
+- `processing.guarantee=exactly_once_v2`: read, state update and write commit atomically
+- `split()` branching by decision, Processor API step to set the `eventType` header
+- Custom Jackson 3 `Serde`; unreadable messages are logged and skipped
+- Topology printed at startup; failed stream threads are replaced automatically
+- `TopologyTestDriver` unit tests for both rules
 
 **notification-service (:8083) - consumer**
-- `@KafkaListener` in `live-feed-group` with `concurrency=3` (one thread per partition)
+- One `@KafkaListener` on `payment.approved` and `payment.flagged`, routed by the `eventType` header
+- `live-feed-group` with `concurrency=3` (one thread per partition)
+- `isolation.level=read_committed`, so it never sees records from aborted transactions
 - `ErrorHandlingDeserializer` wrapping the Jackson 3 JSON deserializer (poison-pill safe)
-- Reads headers, topic, partition and offset
-- Pushes each event to browsers over Server-Sent Events, at http://localhost:8083
+- Pushes each decision to browsers over Server-Sent Events, at http://localhost:8083
 
 ## Repository structure
 
@@ -44,6 +55,7 @@ Each service is a standalone Spring Boot project with its own `pom.xml`, `Docker
 ```
 kafka-payments/
 ├── payment-service/
+├── fraud-service/
 ├── notification-service/
 ├── docker-compose.yml       Kafka x3, Kafka UI, PostgreSQL
 ├── .env.example             Postgres credentials for docker compose
@@ -60,19 +72,22 @@ kafka-payments/
    docker compose up -d
    docker compose ps           # wait until all are Up
    ```
-2. In IntelliJ, open `payment-service` as a project (JDK 25) and run `PaymentServiceApplication`. It creates the `payment.initiated` topic and seeds demo accounts ACC-1001, ACC-1002 and ACC-1003.
-3. Open `notification-service` in a new window and run `NotificationServiceApplication`.
-4. Open http://localhost:8083 for the live dashboard and http://localhost:8080 for Kafka UI.
+2. In IntelliJ (JDK 25), open and run each service in its own window, in this order:
+   1. `payment-service` → `PaymentServiceApplication` (creates `payment.initiated`, seeds ACC-1001, ACC-1002, ACC-1003)
+   2. `fraud-service` → `FraudServiceApplication` (creates `payment.approved` and `payment.flagged`)
+   3. `notification-service` → `NotificationServiceApplication`
+3. Open http://localhost:8083 for the live dashboard and http://localhost:8080 for Kafka UI.
 
 ## Postman
 
-Import `postman/kafka-payments.postman_collection.json` (File → Import). It contains four folders with assertions on each request:
-1. **Happy path:** create a payment, then fetch it (the `paymentId` is chained automatically)
+Import `postman/kafka-payments.postman_collection.json` (File → Import):
+1. **Happy path:** create a payment, then fetch it
 2. **Ordering by key:** 3 payments for ACC-1002 that land on the same partition
 3. **Error handling:** 400 validation, 422 insufficient funds, 422 currency mismatch, 404s
-4. **Operations:** health checks and the SSE client count
+4. **Fraud detection:** 4 quick payments for ACC-1001 (the 4th is FLAGGED for velocity), then a £1500 payment (FLAGGED for high value). Run this folder on its own.
+5. **Operations:** health checks and the SSE client count
 
-Run the collection with the live page open at http://localhost:8083. In Kafka UI, check topic `payment.initiated` (message keys and headers) and the `live-feed-group` consumer group (lag 0).
+The dashboard's **Burst** button also sends 4 payments in 2 seconds for the selected account.
 
 ## Ports
 
@@ -81,5 +96,6 @@ Run the collection with the live page open at http://localhost:8083. In Kafka UI
 | Kafka brokers | 9092, 9094, 9096 |
 | Kafka UI | 8080 |
 | payment-service | 8081 |
+| fraud-service | 8082 |
 | notification-service | 8083 |
 | PostgreSQL | 5433 on host → 5432 in container (credentials from `.env`) |

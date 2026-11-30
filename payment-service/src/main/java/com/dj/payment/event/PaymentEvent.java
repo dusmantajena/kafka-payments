@@ -6,10 +6,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * Event contract published to Kafka (JSON). Each consuming service keeps its own copy of
- * this record - services share the JSON contract, not a jar.
- */
 public record PaymentEvent(
         UUID paymentId,
         String accountId,

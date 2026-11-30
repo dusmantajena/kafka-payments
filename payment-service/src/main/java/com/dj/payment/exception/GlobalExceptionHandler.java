@@ -12,9 +12,6 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * RFC 9457 ProblemDetail responses, each carrying the correlationId for log tracing.
- */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 

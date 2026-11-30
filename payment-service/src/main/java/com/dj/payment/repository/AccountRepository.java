@@ -11,10 +11,6 @@ import java.util.Optional;
 
 public interface AccountRepository extends JpaRepository<Account, String> {
 
-    /**
-     * SELECT ... FOR UPDATE - two concurrent payments on the same account cannot both
-     * pass the balance check (prevents overdraft via race condition).
-     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Account a where a.accountId = :accountId")
     Optional<Account> findByIdForUpdate(@Param("accountId") String accountId);

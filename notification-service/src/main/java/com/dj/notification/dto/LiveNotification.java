@@ -6,10 +6,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * What the browser receives over SSE - the event plus Kafka metadata,
- * so the demo shows which partition/offset each payment came from.
- */
 public record LiveNotification(
         UUID paymentId,
         String accountId,
@@ -17,6 +13,8 @@ public record LiveNotification(
         String currency,
         String merchant,
         String status,
+        String fraudReason,
+        Long velocityCount,
         String eventType,
         String correlationId,
         String topic,
@@ -28,6 +26,7 @@ public record LiveNotification(
     public static LiveNotification of(PaymentEvent e, String eventType, String correlationId,
                                       String topic, int partition, long offset) {
         return new LiveNotification(e.paymentId(), e.accountId(), e.amount(), e.currency(), e.merchant(),
-                e.status(), eventType, correlationId, topic, partition, offset, e.occurredAt(), Instant.now());
+                e.status(), e.fraudReason(), e.velocityCount(), eventType, correlationId,
+                topic, partition, offset, e.occurredAt(), Instant.now());
     }
 }

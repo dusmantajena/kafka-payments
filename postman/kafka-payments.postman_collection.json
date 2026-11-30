@@ -1,14 +1,30 @@
 {
   "info": {
-    "name": "Kafka Payments - Phase 1",
-    "description": "Real-time payments (Java 25, Spring Boot 4, Kafka).\n\nStart infra (docker compose up -d), then payment-service (:8081) and notification-service (:8083).\nOpen http://localhost:8083 to watch events arrive live while you run these requests.\nRun the folders in order with the Collection Runner for a full demo.",
+    "name": "Kafka Payments",
+    "description": "Payments with Kafka (Java 25, Spring Boot 4).\n\nStart infra (docker compose up -d), then payment-service (:8081), fraud-service (:8082) and notification-service (:8083).\nOpen http://localhost:8083 to watch decisions arrive live while you run these requests.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "paymentBaseUrl", "value": "http://localhost:8081" },
-    { "key": "notificationBaseUrl", "value": "http://localhost:8083" },
-    { "key": "paymentId", "value": "" },
-    { "key": "correlationId", "value": "" }
+    {
+      "key": "paymentBaseUrl",
+      "value": "http://localhost:8081"
+    },
+    {
+      "key": "fraudBaseUrl",
+      "value": "http://localhost:8082"
+    },
+    {
+      "key": "notificationBaseUrl",
+      "value": "http://localhost:8083"
+    },
+    {
+      "key": "paymentId",
+      "value": ""
+    },
+    {
+      "key": "correlationId",
+      "value": ""
+    }
   ],
   "item": [
     {
@@ -47,8 +63,14 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-Correlation-Id", "value": "{{correlationId}}" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -85,31 +107,85 @@
       "item": [
         {
           "name": "ACC-1002 - payment 1",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('202', () => pm.response.to.have.status(202));"] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"accountId\": \"ACC-1002\",\n  \"amount\": 1.00,\n  \"currency\": \"GBP\",\n  \"merchant\": \"Pret #1\"\n}" },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"ACC-1002\",\n  \"amount\": 1.00,\n  \"currency\": \"GBP\",\n  \"merchant\": \"Pret #1\"\n}"
+            },
             "url": "{{paymentBaseUrl}}/payments"
           }
         },
         {
           "name": "ACC-1002 - payment 2",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('202', () => pm.response.to.have.status(202));"] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"accountId\": \"ACC-1002\",\n  \"amount\": 2.00,\n  \"currency\": \"GBP\",\n  \"merchant\": \"Pret #2\"\n}" },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"ACC-1002\",\n  \"amount\": 2.00,\n  \"currency\": \"GBP\",\n  \"merchant\": \"Pret #2\"\n}"
+            },
             "url": "{{paymentBaseUrl}}/payments"
           }
         },
         {
           "name": "ACC-1002 - payment 3",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('202', () => pm.response.to.have.status(202));"] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"accountId\": \"ACC-1002\",\n  \"amount\": 3.00,\n  \"currency\": \"GBP\",\n  \"merchant\": \"Pret #3\"\n}" },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"ACC-1002\",\n  \"amount\": 3.00,\n  \"currency\": \"GBP\",\n  \"merchant\": \"Pret #3\"\n}"
+            },
             "url": "{{paymentBaseUrl}}/payments"
           }
         }
@@ -141,8 +217,16 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"accountId\": \"BAD\",\n  \"amount\": -1,\n  \"currency\": \"gbp\",\n  \"merchant\": \"\"\n}" },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"BAD\",\n  \"amount\": -1,\n  \"currency\": \"gbp\",\n  \"merchant\": \"\"\n}"
+            },
             "url": "{{paymentBaseUrl}}/payments"
           }
         },
@@ -162,8 +246,16 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"accountId\": \"ACC-1003\",\n  \"amount\": 999.00,\n  \"currency\": \"GBP\",\n  \"merchant\": \"Apple Store\"\n}" },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"ACC-1003\",\n  \"amount\": 999.00,\n  \"currency\": \"GBP\",\n  \"merchant\": \"Apple Store\"\n}"
+            },
             "url": "{{paymentBaseUrl}}/payments",
             "description": "ACC-1003 is seeded with 300.00 GBP."
           }
@@ -184,24 +276,60 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"accountId\": \"ACC-1001\",\n  \"amount\": 10.00,\n  \"currency\": \"EUR\",\n  \"merchant\": \"Paris Cafe\"\n}" },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"ACC-1001\",\n  \"amount\": 10.00,\n  \"currency\": \"EUR\",\n  \"merchant\": \"Paris Cafe\"\n}"
+            },
             "url": "{{paymentBaseUrl}}/payments"
           }
         },
         {
           "name": "Unknown account - 404",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('404', () => pm.response.to.have.status(404));"] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"accountId\": \"ACC-9999\",\n  \"amount\": 10.00,\n  \"currency\": \"GBP\",\n  \"merchant\": \"Nowhere Ltd\"\n}" },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"ACC-9999\",\n  \"amount\": 10.00,\n  \"currency\": \"GBP\",\n  \"merchant\": \"Nowhere Ltd\"\n}"
+            },
             "url": "{{paymentBaseUrl}}/payments"
           }
         },
         {
           "name": "Unknown payment - 404",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('404', () => pm.response.to.have.status(404));"] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "url": "{{paymentBaseUrl}}/payments/00000000-0000-0000-0000-000000000000"
@@ -210,17 +338,208 @@
       ]
     },
     {
-      "name": "4. Operations",
+      "name": "4. Fraud detection",
+      "description": "Run this folder in one go (Collection Runner, no delay). Payments 1-3 for ACC-1001 are APPROVED; payment 4 in the same 60-second window is FLAGGED (VELOCITY). The last request is FLAGGED immediately (HIGH_VALUE >= 1000.00). Watch the live page.",
+      "item": [
+        {
+          "name": "Velocity - ACC-1001 payment 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"ACC-1001\",\n  \"amount\": 11.0,\n  \"currency\": \"GBP\",\n  \"merchant\": \"Coffee Shop #1\"\n}"
+            },
+            "url": "{{paymentBaseUrl}}/payments"
+          }
+        },
+        {
+          "name": "Velocity - ACC-1001 payment 2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"ACC-1001\",\n  \"amount\": 12.0,\n  \"currency\": \"GBP\",\n  \"merchant\": \"Coffee Shop #2\"\n}"
+            },
+            "url": "{{paymentBaseUrl}}/payments"
+          }
+        },
+        {
+          "name": "Velocity - ACC-1001 payment 3",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"ACC-1001\",\n  \"amount\": 13.0,\n  \"currency\": \"GBP\",\n  \"merchant\": \"Coffee Shop #3\"\n}"
+            },
+            "url": "{{paymentBaseUrl}}/payments"
+          }
+        },
+        {
+          "name": "Velocity - ACC-1001 payment 4",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"ACC-1001\",\n  \"amount\": 14.0,\n  \"currency\": \"GBP\",\n  \"merchant\": \"Coffee Shop #4\"\n}"
+            },
+            "url": "{{paymentBaseUrl}}/payments"
+          }
+        },
+        {
+          "name": "High value - ACC-1001 £1500",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"ACC-1001\",\n  \"amount\": 1500.0,\n  \"currency\": \"GBP\",\n  \"merchant\": \"Jewellery Store\"\n}"
+            },
+            "url": "{{paymentBaseUrl}}/payments",
+            "description": "A single payment at or above 1000.00 GBP is flagged regardless of count."
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Operations",
       "item": [
         {
           "name": "payment-service health (DB + Kafka)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('UP', () => pm.expect(pm.response.json().status).to.eql('UP'));"] } }],
-          "request": { "method": "GET", "url": "{{paymentBaseUrl}}/actuator/health" }
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('UP', () => pm.expect(pm.response.json().status).to.eql('UP'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{paymentBaseUrl}}/actuator/health"
+          }
+        },
+        {
+          "name": "fraud-service health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('UP', () => pm.expect(pm.response.json().status).to.eql('UP'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{fraudBaseUrl}}/actuator/health"
+          }
         },
         {
           "name": "notification-service health",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('UP', () => pm.expect(pm.response.json().status).to.eql('UP'));"] } }],
-          "request": { "method": "GET", "url": "{{notificationBaseUrl}}/actuator/health" }
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('UP', () => pm.expect(pm.response.json().status).to.eql('UP'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{notificationBaseUrl}}/actuator/health"
+          }
         },
         {
           "name": "Connected live-feed clients (SSE)",

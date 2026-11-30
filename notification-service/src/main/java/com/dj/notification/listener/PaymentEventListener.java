@@ -12,13 +12,11 @@ import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
-/**
- * Phase 1: single consumer group feeding the live dashboard.
- * Phase 2 moves this to payment.approved / payment.flagged; Phase 3 adds sms-group and email-group
- * (fan-out), manual acks, retry topics and a DLT.
- */
 @Component
 public class PaymentEventListener {
+
+    static final String TYPE_APPROVED = "PAYMENT_APPROVED";
+    static final String TYPE_FLAGGED = "PAYMENT_FLAGGED";
 
     private static final Logger log = LoggerFactory.getLogger(PaymentEventListener.class);
 
@@ -30,20 +28,26 @@ public class PaymentEventListener {
 
     @KafkaListener(
             id = "live-feed-listener",
-            topics = "${app.kafka.topics.payment-initiated}",
+            topics = {"${app.kafka.topics.approved}", "${app.kafka.topics.flagged}"},
             groupId = "${app.kafka.groups.live-feed}",
-            concurrency = "3")   // one consumer thread per partition
-    public void onPaymentEvent(@Payload PaymentEvent event,
-                               @Header(name = "correlationId", required = false) String correlationId,
-                               @Header(name = "eventType", required = false) String eventType,
-                               @Header(KafkaHeaders.RECEIVED_TOPIC) String topic,
-                               @Header(KafkaHeaders.RECEIVED_PARTITION) int partition,
-                               @Header(KafkaHeaders.OFFSET) long offset) {
+            concurrency = "3")
+    public void onPaymentDecision(@Payload PaymentEvent event,
+                                  @Header(name = "correlationId", required = false) String correlationId,
+                                  @Header(name = "eventType", required = false) String eventType,
+                                  @Header(KafkaHeaders.RECEIVED_TOPIC) String topic,
+                                  @Header(KafkaHeaders.RECEIVED_PARTITION) int partition,
+                                  @Header(KafkaHeaders.OFFSET) long offset) {
         MDC.put("correlationId", correlationId);
         try {
-            log.info("Received {} paymentId={} account={} amount={} {} from {}-{}@{}",
-                    eventType, event.paymentId(), event.accountId(), event.amount(), event.currency(),
-                    topic, partition, offset);
+            switch (eventType == null ? "" : eventType) {
+                case TYPE_APPROVED -> log.info("APPROVED paymentId={} account={} amount={} {} from {}-{}@{}",
+                        event.paymentId(), event.accountId(), event.amount(), event.currency(), topic, partition, offset);
+                case TYPE_FLAGGED -> log.warn("FRAUD ALERT paymentId={} account={} amount={} {} reason={} count={} from {}-{}@{}",
+                        event.paymentId(), event.accountId(), event.amount(), event.currency(),
+                        event.fraudReason(), event.velocityCount(), topic, partition, offset);
+                default -> log.warn("Unknown eventType '{}' for paymentId={} from {}-{}@{}",
+                        eventType, event.paymentId(), topic, partition, offset);
+            }
 
             liveFeedService.broadcast(LiveNotification.of(event, eventType, correlationId, topic, partition, offset));
         } finally {

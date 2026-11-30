@@ -29,7 +29,6 @@ public class Account {
     private Long version;
 
     protected Account() {
-        // JPA
     }
 
     public Account(String accountId, String holderName, BigDecimal balance, String currency) {

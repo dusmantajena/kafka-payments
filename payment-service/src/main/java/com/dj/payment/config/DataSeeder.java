@@ -10,9 +10,6 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.util.List;
 
-/**
- * Seeds demo accounts on first start.
- */
 @Component
 public class DataSeeder implements CommandLineRunner {
 

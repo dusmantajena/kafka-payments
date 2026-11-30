@@ -41,7 +41,6 @@ public class Payment {
     private Instant createdAt;
 
     protected Payment() {
-        // JPA
     }
 
     public Payment(String accountId, BigDecimal amount, String currency, String merchant, String correlationId) {
