@@ -9,6 +9,19 @@ spring:
     virtual:
       enabled: true
 
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/payments}
+    username: ${DB_USERNAME:payments}
+    password: ${DB_PASSWORD:payments}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        default_schema: notification
+
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092,localhost:9094,localhost:9096}
     consumer:
@@ -21,6 +34,14 @@ spring:
         spring.json.use.type.headers: false
         spring.json.value.default.type: com.dj.notification.event.PaymentEvent
         spring.json.trusted.packages: com.dj.notification.event
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+      acks: all
+      properties:
+        spring.json.add.type.headers: false
+    listener:
+      ack-mode: manual_immediate
 
 app:
   kafka:
@@ -29,6 +50,12 @@ app:
       flagged: payment.flagged
     groups:
       live-feed: live-feed-group
+      sms: sms-group
+      email: email-group
+  notification:
+    sms:
+      transient-failure-rate: 0.3
+      always-fail-merchant: SMS-DOWN
 
 management:
   endpoints:

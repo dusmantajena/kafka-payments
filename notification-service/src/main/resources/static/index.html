@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Live Payments - Kafka</title>
+<title>Payments - Kafka</title>
 <style>
   :root { --bg:#0f172a; --card:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444; --accent:#38bdf8; }
   * { box-sizing:border-box; }
@@ -27,7 +27,11 @@
   .badge { padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; }
   .INITIATED { background:#1e3a8a; color:#bfdbfe; }
   .APPROVED { background:#14532d; color:#bbf7d0; }
-  .FLAGGED { background:#7f1d1d; color:#fecaca; }
+  .FLAGGED, .FAILED { background:#7f1d1d; color:#fecaca; }
+  .SENT { background:#14532d; color:#bbf7d0; }
+  .RETRYING, .PENDING { background:#78350f; color:#fde68a; }
+  .DUPLICATE_SKIPPED { background:#334155; color:#cbd5e1; }
+  .wide { grid-column:2; }
   .p0 { color:#38bdf8; } .p1 { color:#a78bfa; } .p2 { color:#f472b6; }
   .mono { font-family:ui-monospace,Menlo,monospace; font-size:12px; }
   .stats { display:flex; gap:16px; margin-bottom:12px; font-size:13px; color:var(--muted); }
@@ -36,7 +40,7 @@
 </head>
 <body>
 <header>
-  <h1>Real-time Payments &middot; Kafka</h1>
+  <h1>Payments &middot; Kafka</h1>
   <div class="status"><span id="dot" class="dot"></span><span id="conn">Disconnected</span></div>
 </header>
 
@@ -53,6 +57,7 @@
     <input id="merchant" value="Tesco London">
     <button onclick="pay()">Pay</button>
     <button class="secondary" onclick="burst()">Burst: 4 payments in 2s (velocity fraud test)</button>
+    <button class="secondary" onclick="pay({ merchant: 'SMS-DOWN Store' })">Pay with SMS provider down (DLT test)</button>
     <div id="result"></div>
   </section>
 
@@ -73,6 +78,23 @@
       <tbody id="rows"></tbody>
     </table>
   </section>
+
+  <section class="card wide">
+    <div class="stats">
+      <span><b>Notifications</b></span>
+      <span>SMS sent: <b id="smsSent">0</b></span>
+      <span>Email sent: <b id="emailSent">0</b></span>
+      <span>Retries: <b id="retries">0</b></span>
+      <span>Dead-lettered: <b id="dlt">0</b></span>
+      <span>Duplicates skipped: <b id="dups">0</b></span>
+    </div>
+    <table>
+      <thead><tr>
+        <th>Time</th><th>Account</th><th>Amount</th><th>Channel</th><th>Status</th><th>Topic</th><th>Detail</th>
+      </tr></thead>
+      <tbody id="notifications"></tbody>
+    </table>
+  </section>
 </main>
 
 <script>
@@ -83,6 +105,7 @@
     const es = new EventSource('/notifications/stream');
     es.addEventListener('connected', () => setConn(true));
     es.addEventListener('payment', e => addRow(JSON.parse(e.data)));
+    es.addEventListener('notification', e => addNotification(JSON.parse(e.data), true));
     es.onerror = () => setConn(false); // EventSource reconnects automatically
   }
 
@@ -107,12 +130,44 @@
       <td>${Number(n.amount).toFixed(2)} ${esc(n.currency)}</td>
       <td>${esc(n.merchant)}</td>
       <td><span class="badge ${esc(n.status)}">${esc(n.status)}</span></td>
-      <td>${n.fraudReason ? esc(n.fraudReason) + ' (' + n.velocityCount + ' in 60s)' : '-'}</td>
+      <td>${!n.fraudReason ? '-' : n.fraudReason === 'VELOCITY' ? 'VELOCITY (' + n.velocityCount + ' in 60s)' : esc(n.fraudReason)}</td>
       <td class="mono p${n.partition}">${esc(n.topic)}-${n.partition}@${n.offset}</td>
       <td class="mono">${esc((n.correlationId || '').substring(0, 8))}</td>`;
     const body = document.getElementById('rows');
     body.prepend(tr);
     while (body.children.length > 50) body.lastChild.remove();
+  }
+
+  const ncounts = { smsSent:0, emailSent:0, retries:0, dlt:0, dups:0 };
+
+  function addNotification(n, live) {
+    if (live) {
+      if (n.status === 'SENT') ncounts[n.channel === 'SMS' ? 'smsSent' : 'emailSent']++;
+      if (n.status === 'RETRYING') ncounts.retries++;
+      if (n.status === 'FAILED') ncounts.dlt++;
+      if (n.status === 'DUPLICATE_SKIPPED') ncounts.dups++;
+      Object.keys(ncounts).forEach(k => document.getElementById(k).textContent = ncounts[k]);
+    }
+    const tr = document.createElement('tr');
+    if (live) tr.className = 'new';
+    tr.innerHTML = `
+      <td>${new Date(n.at).toLocaleTimeString()}</td>
+      <td>${esc(n.accountId)}</td>
+      <td>${Number(n.amount).toFixed(2)} ${esc(n.currency)}</td>
+      <td>${esc(n.channel)}</td>
+      <td><span class="badge ${esc(n.status)}">${esc(n.status)}</span></td>
+      <td class="mono">${esc(n.topic || '-')}</td>
+      <td>${esc(n.detail || '-')}</td>`;
+    const body = document.getElementById('notifications');
+    live ? body.prepend(tr) : body.append(tr);
+    while (body.children.length > 50) body.lastChild.remove();
+  }
+
+  async function loadHistory() {
+    try {
+      const res = await fetch('/notifications');
+      (await res.json()).forEach(n => addNotification(n, false));
+    } catch (e) { /* history is optional */ }
   }
 
   async function pay(overrides = {}) {
@@ -143,7 +198,7 @@
     return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   }
 
-  connect();
+  loadHistory().then(connect);
 </script>
 </body>
 </html>

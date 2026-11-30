@@ -2,15 +2,15 @@
 
 Java 25 · Spring Boot 4.1 · Apache Kafka 4 (KRaft, 3 brokers) · Kafka Streams · PostgreSQL · SSE
 
-A banking-style payment flow: payments are accepted over REST, checked for fraud by a Kafka Streams app, and pushed to a live dashboard as APPROVED or FLAGGED.
+A banking-style payment flow: payments are accepted over REST, checked for fraud by a Kafka Streams app, and turned into SMS, email and live dashboard notifications.
 
 ## Architecture
 
 ```
             REST                       Kafka                         Kafka Streams                  Kafka                              SSE
-client ─────────► payment-service ──► payment.initiated ──► fraud-service ──► payment.approved ──► notification-service ──► Live dashboard
-                  (PostgreSQL)                              (60s window,       payment.flagged
-                                                             state store)
+client ─────────► payment-service ──► payment.initiated ──► fraud-service ──► payment.approved ──► notification-service ──► SMS / Email / Live dashboard
+                  (PostgreSQL)                              (60s window,       payment.flagged      (sms-group, email-group,
+                                                             state store)                            live-feed-group, PostgreSQL)
 ```
 
 ## What's implemented
@@ -41,12 +41,16 @@ client ─────────► payment-service ──► payment.initiate
 - Topology printed at startup; failed stream threads are replaced automatically
 - `TopologyTestDriver` unit tests for both rules
 
-**notification-service (:8083) - consumer**
-- One `@KafkaListener` on `payment.approved` and `payment.flagged`, routed by the `eventType` header
-- `live-feed-group` with `concurrency=3` (one thread per partition)
-- `isolation.level=read_committed`, so it never sees records from aborted transactions
+**notification-service (:8083) - consumers**
+- Three consumer groups read `payment.approved` and `payment.flagged` independently (fan-out): `sms-group`, `email-group`, `live-feed-group`
+- `concurrency=3` per group (one thread per partition); `isolation.level=read_committed`
+- Manual offset commits (`AckMode.MANUAL_IMMEDIATE`): the offset is committed only after the notification is sent and logged
+- SMS: non-blocking retries with `@RetryableTopic` (1s, 2s, 4s backoff on `-sms-retry-0/1/2` topics), then the `-sms-dlt` dead letter topic and a `@DltHandler`
+- Idempotent consumer: `notification_log` table with a unique key on `payment_id + channel`, so a redelivered event never sends a second SMS or email
+- Mock SMS gateway fails 30% of the time (transient) and always fails for merchants containing `SMS-DOWN`
+- `GET /notifications?accountId=` returns notification history
 - `ErrorHandlingDeserializer` wrapping the Jackson 3 JSON deserializer (poison-pill safe)
-- Pushes each decision to browsers over Server-Sent Events, at http://localhost:8083
+- Live dashboard over Server-Sent Events at http://localhost:8083: payment decisions plus SMS/email status
 
 ## Repository structure
 
@@ -85,9 +89,17 @@ Import `postman/kafka-payments.postman_collection.json` (File → Import):
 2. **Ordering by key:** 3 payments for ACC-1002 that land on the same partition
 3. **Error handling:** 400 validation, 422 insufficient funds, 422 currency mismatch, 404s
 4. **Fraud detection:** 4 quick payments for ACC-1001 (the 4th is FLAGGED for velocity), then a £1500 payment (FLAGGED for high value). Run this folder on its own.
-5. **Operations:** health checks and the SSE client count
+5. **Operations:** health checks, the SSE client count and notification history
 
 The dashboard's **Burst** button also sends 4 payments in 2 seconds for the selected account.
+
+## Demos
+
+**Retries and dead letter topic.** Click **Pay with SMS provider down** on the dashboard. The SMS shows RETRYING on `-sms-retry-0`, `-1` and `-2`, then FAILED on `payment.approved-sms-dlt`. The email still goes out, because each channel is its own consumer group. Normal payments also show the occasional RETRYING then SENT (30% transient failures).
+
+**No duplicate SMS.** Stop notification-service. In Kafka UI open **Consumers → sms-group → Reset offsets → Earliest** for both topics, then start it again. Every event is redelivered, and the dashboard shows DUPLICATE_SKIPPED instead of new SMS.
+
+**Broker failure.** Run `docker stop kafka-2`. Kafka UI shows 2 brokers and under-replicated partitions, and leaders move to the remaining brokers. Payments, fraud checks and notifications keep working because 2 in-sync replicas still meet `min.insync.replicas=2`. Run `docker start kafka-2` and the replicas catch up.
 
 ## Ports
 

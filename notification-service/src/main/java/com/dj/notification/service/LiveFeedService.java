@@ -1,6 +1,7 @@
 package com.dj.notification.service;
 
 import com.dj.notification.dto.LiveNotification;
+import com.dj.notification.dto.NotificationUpdate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -35,6 +36,12 @@ public class LiveFeedService {
                     .id(notification.paymentId().toString())
                     .name("payment")
                     .data(notification));
+        }
+    }
+
+    public void broadcastNotification(NotificationUpdate update) {
+        for (SseEmitter emitter : emitters) {
+            send(emitter, SseEmitter.event().name("notification").data(update));
         }
     }
 

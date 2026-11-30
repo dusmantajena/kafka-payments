@@ -548,6 +548,39 @@
             "url": "{{notificationBaseUrl}}/notifications/clients",
             "description": "Number of browsers connected to /notifications/stream. The SSE stream itself is best viewed in the browser at http://localhost:8083 (Postman holds the connection open)."
           }
+        },
+        {
+          "name": "Notification history (SMS / email)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('is a list', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{notificationBaseUrl}}/notifications?accountId=ACC-1001",
+              "host": [
+                "{{notificationBaseUrl}}"
+              ],
+              "path": [
+                "notifications"
+              ],
+              "query": [
+                {
+                  "key": "accountId",
+                  "value": "ACC-1001"
+                }
+              ]
+            }
+          }
         }
       ]
     }
