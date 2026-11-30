@@ -68,11 +68,20 @@ public class SmsNotificationListener {
     @DltHandler
     public void onDeadLetter(@Payload PaymentEvent event,
                              @Header(KafkaHeaders.RECEIVED_TOPIC) String topic,
-                             @Header(name = KafkaHeaders.DLT_EXCEPTION_MESSAGE, required = false) String error,
+                             @Header(name = KafkaHeaders.EXCEPTION_MESSAGE, required = false) String exceptionMessage,
                              Acknowledgment ack) {
+        String error = failureReason(exceptionMessage);
         log.error("SMS for payment {} moved to {} after all retries: {}", event.paymentId(), topic, error);
         notificationService.recordFailure(event, Channel.SMS, error);
         liveFeedService.broadcastNotification(NotificationUpdate.of(event, Channel.SMS, "FAILED", topic, error));
         ack.acknowledge();
+    }
+
+    private static String failureReason(String message) {
+        if (message == null || message.isBlank()) {
+            return "Retries exhausted";
+        }
+        int lastCause = message.lastIndexOf("; ");
+        return lastCause >= 0 ? message.substring(lastCause + 2) : message;
     }
 }
